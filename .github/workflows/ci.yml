@@ -9,6 +9,33 @@ permissions:
   contents: read
 
 jobs:
+  database:
+    name: PostgreSQL migration checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: dalil_ci
+          POSTGRES_PASSWORD: local-ci-only
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dalil_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Apply migration, seed, and smoke checks
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          for script in 001_initial.sql seed.sql smoke.sql smoke.sql; do
+            echo "Running $script"
+            docker exec -i "$POSTGRES_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d dalil_ci \
+              < "infrastructure/database/$script"
+          done
+
   python:
     name: Python checks
     runs-on: ubuntu-latest
